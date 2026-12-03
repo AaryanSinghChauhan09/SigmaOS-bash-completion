@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // SigmaOS-bash-completion - Programmable Completion System component
 // bash-completion-style shell completion for SigmaOS,
-// inspired by Arch's bash-completion package.
+// SigmaOS-native component's bash-completion package.
 
 use std::collections::HashMap;
 use std::fmt;
