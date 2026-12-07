@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 // ============================================================================
 // COMPLETION SPECIFICATION
@@ -93,10 +93,11 @@ impl CompletionSpec {
             return false;
         }
         // If we have subcommands, check if second word matches
-        if words.len() > 1 && !self.subcommands.is_empty() {
-            if self.subcommands.contains_key(&words[1]) {
-                return true;
-            }
+        if words.len() > 1
+            && !self.subcommands.is_empty()
+            && self.subcommands.contains_key(&words[1])
+        {
+            return true;
         }
         true
     }
@@ -162,18 +163,18 @@ pub enum ArgsSource {
 }
 
 impl ArgsSource {
-    /// Get completion candidates for this source
+    /// Get completion candidates for this source.
+    ///
+    /// `prefix` may contain a directory component (`usr/bi`); listing is
+    /// resolved relative to the current working directory, matching how
+    /// readline passes the word being completed.
     pub fn candidates(&self, prefix: &str) -> Vec<String> {
         match self {
             Self::None => Vec::new(),
             Self::Files | Self::Directories => {
-                // In real impl, glob filesystem; here return empty
-                Vec::new()
+                fs_candidates(prefix, matches!(self, Self::Directories))
             }
-            Self::Commands => {
-                // In real impl, search PATH; here return empty
-                Vec::new()
-            }
+            Self::Commands => path_commands(prefix),
             Self::EnvVars => std::env::vars()
                 .map(|(k, _)| k)
                 .filter(|k| k.starts_with(prefix))
@@ -186,6 +187,77 @@ impl ArgsSource {
                 .collect(),
         }
     }
+}
+
+/// List filesystem candidates for `prefix`. Directories get a trailing `/`.
+fn fs_candidates(prefix: &str, dirs_only: bool) -> Vec<String> {
+    let (dir_part, name_prefix) = match prefix.rfind('/') {
+        Some(i) => (&prefix[..=i], &prefix[i + 1..]),
+        None => ("./", prefix),
+    };
+    let base = std::path::PathBuf::from(if dir_part.is_empty() { "." } else { dir_part });
+    let Ok(rd) = std::fs::read_dir(&base) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = rd
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.starts_with(name_prefix)
+                || name.starts_with('.') && !name_prefix.starts_with('.')
+            {
+                return None;
+            }
+            let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+            if dirs_only && !is_dir {
+                return None;
+            }
+            let mut display = name;
+            if is_dir {
+                display.push('/');
+            }
+            // preserve the directory prefix the user typed
+            Some(format!("{dir_part}{display}"))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Executable names on PATH matching `prefix`. A prefix containing `/` is a
+/// path, so filesystem completion takes over.
+fn path_commands(prefix: &str) -> Vec<String> {
+    if prefix.contains('/') {
+        return fs_candidates(prefix, false);
+    }
+    let mut out = Vec::new();
+    let paths = std::env::var("PATH").unwrap_or_default();
+    for dir in paths.split(':').filter(|d| !d.is_empty()) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !name.starts_with(prefix) {
+                continue;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let ok = e
+                    .metadata()
+                    .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                    .unwrap_or(false);
+                if !ok {
+                    continue;
+                }
+            }
+            out.push(name);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 // ============================================================================
@@ -223,50 +295,55 @@ impl CompletionEngine {
         }
     }
 
-    /// Find spec for a command line
-    fn find_spec(&self, words: &[String]) -> Option<&CompletionSpec> {
-        if words.is_empty() {
-            return None;
-        }
-        self.specs.get(&words[0])
-    }
-
     /// Generate completions for a command line
     pub fn complete(&self, line: &str, cursor_pos: usize) -> Vec<Completion> {
-        let words: Vec<String> = line.split_whitespace().map(|s| s.to_string()).collect();
+        // Only text before the cursor participates in completion.
+        let upto = line.get(..cursor_pos.min(line.len())).unwrap_or(line);
+        let mut words: Vec<String> = upto.split_whitespace().map(|s| s.to_string()).collect();
+        // A trailing space means we're completing a fresh (empty) word.
+        if upto.ends_with(char::is_whitespace) && !upto.is_empty() {
+            words.push(String::new());
+        }
         if words.is_empty() {
             return Vec::new();
         }
 
-        let spec = match self.find_spec(&words) {
-            Some(s) => s,
-            None => return self.complete_command_name(&words.last().unwrap_or(&String::new())),
+        let Some(mut spec) = self.specs.get(&words[0]) else {
+            return self.complete_command_name(words.last().map_or("", String::as_str));
         };
 
-        // If we're completing a subcommand (or first arg after command)
-        if (words.len() == 1 || words.len() == 2) && !spec.subcommands.is_empty() {
-            let prefix = if words.len() == 1 {
-                ""
-            } else {
-                words[1].as_str()
-            };
+        // Descend the subcommand chain through every fully-typed word; the
+        // last word is always the one being completed.
+        let mut idx = 1;
+        while idx + 1 < words.len() {
+            match spec.subcommands.get(&words[idx]) {
+                Some(sub) => {
+                    spec = sub;
+                    idx += 1;
+                }
+                None => break,
+            }
+        }
+
+        let current = words.last().cloned().unwrap_or_default();
+
+        // Offer subcommands when the word being completed sits where a
+        // subcommand name is expected.
+        if words.len() - idx == 1 && !current.starts_with('-') && !spec.subcommands.is_empty() {
             let subs: Vec<Completion> = spec
                 .subcommands
                 .keys()
-                .filter(|k| k.starts_with(prefix))
+                .filter(|k| k.starts_with(&current))
                 .map(|k| Completion {
                     text: k.clone(),
                     description: format!("{} subcommand", words[0]),
                     kind: CompletionKind::Subcommand,
                 })
                 .collect();
-            if !subs.is_empty() && !prefix.starts_with('-') {
+            if !subs.is_empty() {
                 return subs;
             }
         }
-
-        // Get the word being completed (last word)
-        let current = words.last().cloned().unwrap_or_default();
 
         // If current word starts with -, complete options
         if current.starts_with('-') {
@@ -328,13 +405,34 @@ impl CompletionEngine {
                     kind: CompletionKind::EnvVar,
                 })
                 .collect(),
-            _ => Vec::new(),
+            other => other
+                .candidates(prefix)
+                .into_iter()
+                .map(|v| Completion {
+                    text: v,
+                    description: "argument".to_string(),
+                    kind: CompletionKind::Argument,
+                })
+                .collect(),
         }
     }
 
     /// List all registered commands
     pub fn commands(&self) -> Vec<&str> {
-        self.specs.keys().map(|s| s.as_str()).collect()
+        let mut cmds: Vec<&str> = self.specs.keys().map(|s| s.as_str()).collect();
+        cmds.sort_unstable();
+        cmds
+    }
+
+    /// Emit an installable bash completion script (`source` it or drop it in
+    /// `bash_completion.d`). Completions are delegated to this binary via the
+    /// hidden `__complete` command so the script stays static.
+    pub fn bash_script(&self, binary: &str) -> String {
+        let cmds = self.commands();
+        format!(
+            "_sigmaos_completion() {{\n  local IFS=$'\\n'\n  COMPREPLY=( $(\"{binary}\" __complete \"$COMP_LINE\" \"$COMP_POINT\") )\n}}\ncomplete -F _sigmaos_completion {}\n",
+            cmds.join(" ")
+        )
     }
 
     /// Get spec for a command
