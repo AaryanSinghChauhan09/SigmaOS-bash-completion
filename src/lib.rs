@@ -54,7 +54,13 @@ impl CompletionSpec {
     }
 
     /// Add an option that takes an argument
-    pub fn option_with_arg(mut self, short: Option<char>, long: Option<&str>, desc: &str, arg_hint: &str) -> Self {
+    pub fn option_with_arg(
+        mut self,
+        short: Option<char>,
+        long: Option<&str>,
+        desc: &str,
+        arg_hint: &str,
+    ) -> Self {
         self.options.push(CompletionOption {
             short,
             long: long.map(|s| s.to_string()),
@@ -122,11 +128,15 @@ impl CompletionOption {
     /// Whether this option matches a given word
     pub fn matches(&self, word: &str) -> bool {
         if let Some(s) = self.short {
-            if word == format!("-{}", s) { return true; }
+            if word == format!("-{}", s) {
+                return true;
+            }
         }
         if let Some(l) = &self.long {
             let full = format!("--{}", l);
-            if word == full || (word.len() < full.len() && full.starts_with(word)) { return true; }
+            if word == full || (word.len() < full.len() && full.starts_with(word)) {
+                return true;
+            }
         }
         false
     }
@@ -164,19 +174,16 @@ impl ArgsSource {
                 // In real impl, search PATH; here return empty
                 Vec::new()
             }
-            Self::EnvVars => {
-                std::env::vars()
-                    .map(|(k, _)| k)
-                    .filter(|k| k.starts_with(prefix))
-                    .collect()
-            }
+            Self::EnvVars => std::env::vars()
+                .map(|(k, _)| k)
+                .filter(|k| k.starts_with(prefix))
+                .collect(),
             Self::Custom(_) => Vec::new(),
-            Self::Static(list) => {
-                list.iter()
-                    .filter(|v| v.starts_with(prefix))
-                    .cloned()
-                    .collect()
-            }
+            Self::Static(list) => list
+                .iter()
+                .filter(|v| v.starts_with(prefix))
+                .cloned()
+                .collect(),
         }
     }
 }
@@ -218,7 +225,9 @@ impl CompletionEngine {
 
     /// Find spec for a command line
     fn find_spec(&self, words: &[String]) -> Option<&CompletionSpec> {
-        if words.is_empty() { return None; }
+        if words.is_empty() {
+            return None;
+        }
         self.specs.get(&words[0])
     }
 
@@ -236,8 +245,14 @@ impl CompletionEngine {
 
         // If we're completing a subcommand (or first arg after command)
         if (words.len() == 1 || words.len() == 2) && !spec.subcommands.is_empty() {
-            let prefix = if words.len() == 1 { "" } else { words[1].as_str() };
-            let subs: Vec<Completion> = spec.subcommands.keys()
+            let prefix = if words.len() == 1 {
+                ""
+            } else {
+                words[1].as_str()
+            };
+            let subs: Vec<Completion> = spec
+                .subcommands
+                .keys()
                 .filter(|k| k.starts_with(prefix))
                 .map(|k| Completion {
                     text: k.clone(),
@@ -264,7 +279,8 @@ impl CompletionEngine {
 
     /// Complete command names (first word)
     fn complete_command_name(&self, prefix: &str) -> Vec<Completion> {
-        self.specs.keys()
+        self.specs
+            .keys()
             .filter(|k| k.starts_with(prefix))
             .map(|k| Completion {
                 text: k.clone(),
@@ -294,27 +310,24 @@ impl CompletionEngine {
     /// Complete arguments
     fn complete_args(&self, spec: &CompletionSpec, prefix: &str) -> Vec<Completion> {
         match &spec.args_source {
-            ArgsSource::Static(list) => {
-                list.iter()
-                    .filter(|v| v.starts_with(prefix))
-                    .map(|v| Completion {
-                        text: v.clone(),
-                        description: "argument".to_string(),
-                        kind: CompletionKind::Argument,
-                    })
-                    .collect()
-            }
-            ArgsSource::EnvVars => {
-                std::env::vars()
-                    .map(|(k, _)| k)
-                    .filter(|k| k.starts_with(prefix))
-                    .map(|k| Completion {
-                        text: k,
-                        description: "environment variable".to_string(),
-                        kind: CompletionKind::EnvVar,
-                    })
-                    .collect()
-            }
+            ArgsSource::Static(list) => list
+                .iter()
+                .filter(|v| v.starts_with(prefix))
+                .map(|v| Completion {
+                    text: v.clone(),
+                    description: "argument".to_string(),
+                    kind: CompletionKind::Argument,
+                })
+                .collect(),
+            ArgsSource::EnvVars => std::env::vars()
+                .map(|(k, _)| k)
+                .filter(|k| k.starts_with(prefix))
+                .map(|k| Completion {
+                    text: k,
+                    description: "environment variable".to_string(),
+                    kind: CompletionKind::EnvVar,
+                })
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -346,7 +359,9 @@ impl CompletionEngine {
 }
 
 impl Default for CompletionEngine {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// A single completion candidate
@@ -400,31 +415,53 @@ pub fn default_specs() -> Vec<CompletionSpec> {
             .option(Some('c'), Some("config-env"), "Set config env")
             .option(None, Some("version"), "Show version")
             .option(None, Some("help"), "Show help")
-            .subcommand("clone", CompletionSpec::new("clone")
-                .option(Some('b'), Some("branch"), "Checkout <branch>")
-                .option(Some('o'), Some("origin"), "Remote name")
-                .option(Some('j'), Some("jobs"), "Number of jobs")
-                .option(None, Some("depth"), "Create shallow clone")
-                .args(ArgsSource::Directories))
-            .subcommand("checkout", CompletionSpec::new("checkout")
-                .option(Some('b'), Some("branch"), "Create branch")
-                .option(None, Some("detach"), "Detach HEAD")
-                .args(ArgsSource::Static(vec!["main".into(), "master".into(), "develop".into()])))
-            .subcommand("commit", CompletionSpec::new("commit")
-                .option(Some('m'), Some("message"), "Commit message")
-                .option(Some('a'), Some("all"), "Stage all")
-                .option(Some('s'), Some("signoff"), "Add Signed-off-by")
-                .option(None, Some("amend"), "Amend previous commit"))
-            .subcommand("push", CompletionSpec::new("push")
-                .option(Some('u'), Some("set-upstream"), "Set upstream")
-                .option(Some('f'), Some("force"), "Force push")
-                .args(ArgsSource::Commands))
-            .subcommand("pull", CompletionSpec::new("pull")
-                .option(Some('r'), Some("rebase"), "Rebase")
-                .option(None, Some("ff-only"), "Fast-forward only"))
-            .subcommand("status", CompletionSpec::new("status")
-                .option(Some('s'), Some("short"), "Short format")
-                .option(None, Some("porcelain"), "Porcelain format")),
+            .subcommand(
+                "clone",
+                CompletionSpec::new("clone")
+                    .option(Some('b'), Some("branch"), "Checkout <branch>")
+                    .option(Some('o'), Some("origin"), "Remote name")
+                    .option(Some('j'), Some("jobs"), "Number of jobs")
+                    .option(None, Some("depth"), "Create shallow clone")
+                    .args(ArgsSource::Directories),
+            )
+            .subcommand(
+                "checkout",
+                CompletionSpec::new("checkout")
+                    .option(Some('b'), Some("branch"), "Create branch")
+                    .option(None, Some("detach"), "Detach HEAD")
+                    .args(ArgsSource::Static(vec![
+                        "main".into(),
+                        "master".into(),
+                        "develop".into(),
+                    ])),
+            )
+            .subcommand(
+                "commit",
+                CompletionSpec::new("commit")
+                    .option(Some('m'), Some("message"), "Commit message")
+                    .option(Some('a'), Some("all"), "Stage all")
+                    .option(Some('s'), Some("signoff"), "Add Signed-off-by")
+                    .option(None, Some("amend"), "Amend previous commit"),
+            )
+            .subcommand(
+                "push",
+                CompletionSpec::new("push")
+                    .option(Some('u'), Some("set-upstream"), "Set upstream")
+                    .option(Some('f'), Some("force"), "Force push")
+                    .args(ArgsSource::Commands),
+            )
+            .subcommand(
+                "pull",
+                CompletionSpec::new("pull")
+                    .option(Some('r'), Some("rebase"), "Rebase")
+                    .option(None, Some("ff-only"), "Fast-forward only"),
+            )
+            .subcommand(
+                "status",
+                CompletionSpec::new("status")
+                    .option(Some('s'), Some("short"), "Short format")
+                    .option(None, Some("porcelain"), "Porcelain format"),
+            ),
         CompletionSpec::new("ssh")
             .option(Some('p'), Some("port"), "Port to connect to")
             .option(Some('i'), Some("identity"), "Identity file")
@@ -438,8 +475,14 @@ pub fn default_specs() -> Vec<CompletionSpec> {
             .option(Some('a'), Some("all"), "Show all units")
             .option(Some('r'), Some("recursive"), "Show recursively")
             .args(ArgsSource::Static(vec![
-                "start".into(), "stop".into(), "restart".into(), "status".into(),
-                "enable".into(), "disable".into(), "is-active".into(), "is-enabled".into(),
+                "start".into(),
+                "stop".into(),
+                "restart".into(),
+                "status".into(),
+                "enable".into(),
+                "disable".into(),
+                "is-active".into(),
+                "is-enabled".into(),
             ])),
         CompletionSpec::new("pacman")
             .option(Some('S'), Some("sync"), "Synchronize")
@@ -449,7 +492,11 @@ pub fn default_specs() -> Vec<CompletionSpec> {
             .option(None, Some("noconfirm"), "No confirmation")
             .option(None, Some("needed"), "Only if needed")
             .args(ArgsSource::Static(vec![
-                "-Syu".into(), "-S".into(), "-R".into(), "-Q".into(), "-Ss".into(),
+                "-Syu".into(),
+                "-S".into(),
+                "-R".into(),
+                "-Q".into(),
+                "-Ss".into(),
             ])),
     ]
 }
