@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! bash-completion — programmable completion engine for bash.
 //!
 //! Commands:

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SigmaOS-bash-completion - Programmable Completion System component
 // bash-completion-style shell completion for SigmaOS,
