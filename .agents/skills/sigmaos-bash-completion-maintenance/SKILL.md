@@ -1,6 +1,6 @@
 ---
 name: sigmaos-bash-completion-maintenance
-description: Maintain SigmaOS-bash-completion (system): SigmaOS SigmaOS-bash-completion component
+description: "Maintain SigmaOS-bash-completion (system): SigmaOS SigmaOS-bash-completion component"
 ---
 
 # SigmaOS-bash-completion Maintenance & Parity Skill
