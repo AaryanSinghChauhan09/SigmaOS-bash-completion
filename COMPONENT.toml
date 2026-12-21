@@ -7,7 +7,7 @@ description = "bash-completion — programmable completion engine for bash"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["bash-completion", "sigmaos-bash-completion"]
 depends_on = []
 
 [maturity]
