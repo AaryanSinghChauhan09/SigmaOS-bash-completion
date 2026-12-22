@@ -4,7 +4,7 @@ bash-completion — programmable completion engine for bash
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `bash-completion`, `sigmaos-bash-completion`
 - **Maturity:** Implemented
 - **Language:** rust
 
