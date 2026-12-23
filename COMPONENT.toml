@@ -3,7 +3,7 @@ name = "SigmaOS-bash-completion"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "bash-completion — programmable completion engine for bash"
+description = "Programmable completion engine for bash"
 license = "GPL-3.0-or-later"
 upstream = []
 

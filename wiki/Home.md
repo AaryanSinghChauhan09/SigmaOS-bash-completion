@@ -1,10 +1,10 @@
 # SigmaOS-bash-completion
 
-bash-completion — programmable completion engine for bash.
+Programmable completion engine for bash.
 
 ## Overview
 
-`SigmaOS-bash-completion` — bash-completion — programmable completion engine for bash. It follows the fleet-wide
+`SigmaOS-bash-completion` — Programmable completion engine for bash. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 

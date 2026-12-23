@@ -1,6 +1,6 @@
 # SigmaOS-bash-completion
 
-- **Description:** bash-completion — programmable completion engine for bash
+- **Description:** Programmable completion engine for bash
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~755 non-empty LOC
 - **Tests:** `tests/` present

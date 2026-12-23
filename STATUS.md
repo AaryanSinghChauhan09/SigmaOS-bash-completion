@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** bash-completion — programmable completion engine for bash
+- **Description:** Programmable completion engine for bash
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-bash-completion` · Version `0.1.0` · Kind `component` · Category `Components`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

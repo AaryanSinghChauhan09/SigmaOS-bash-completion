@@ -1,6 +1,6 @@
 # SigmaOS-bash-completion Component Wiki
 
-bash-completion — programmable completion engine for bash
+Programmable completion engine for bash
 
 ## Component contract
 
